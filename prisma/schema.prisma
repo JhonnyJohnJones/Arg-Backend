@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["arg", "core"]
+}
+
+model comments {
+  id             String     @id @default(dbgenerated("public.uuid_generate_v4()")) @db.Uuid
+  post_id        String     @db.Uuid
+  author_id      String?    @db.Uuid
+  parent_id      String?    @db.Uuid
+  content        String
+  created_at     DateTime?  @default(now()) @db.Timestamp(6)
+  comments       comments?  @relation("commentsTocomments", fields: [parent_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_comments_parent")
+  other_comments comments[] @relation("commentsTocomments")
+  posts          posts      @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_comments_post")
+  users          users?     @relation(fields: [author_id], references: [id], onUpdate: NoAction, map: "fk_comments_user")
+
+  @@index([post_id], map: "idx_comments_post")
+  @@schema("arg")
+}
+
+model events {
+  id         String    @id @default(dbgenerated("public.uuid_generate_v4()")) @db.Uuid
+  user_id    String?   @db.Uuid
+  type       String
+  payload    Json?
+  created_at DateTime? @default(now()) @db.Timestamp(6)
+  users      users?    @relation(fields: [user_id], references: [id], onUpdate: NoAction, map: "fk_events_user")
+
+  @@index([type], map: "idx_events_type")
+  @@index([user_id], map: "idx_events_user")
+  @@schema("arg")
+}
+
+model feature_flags {
+  id     String   @id @default(dbgenerated("public.uuid_generate_v4()")) @db.Uuid
+  key    String   @unique
+  value  Json?
+  active Boolean? @default(true)
+
+  @@schema("arg")
+}
+
+model files {
+  id       String  @id @default(dbgenerated("public.uuid_generate_v4()")) @db.Uuid
+  owner_id String? @db.Uuid
+  path     String
+  type     String?
+  metadata Json?
+  users    users?  @relation(fields: [owner_id], references: [id], onUpdate: NoAction, map: "fk_files_user")
+
+  @@schema("arg")
+}
+
+model posts {
+  id         String      @id @default(dbgenerated("public.uuid_generate_v4()")) @db.Uuid
+  author_id  String?     @db.Uuid
+  content    String
+  type       String?
+  is_npc     Boolean?    @default(false)
+  visibility String?     @default("public")
+  created_at DateTime?   @default(now()) @db.Timestamp(6)
+  comments   comments[]
+  users      users?      @relation(fields: [author_id], references: [id], onUpdate: NoAction, map: "fk_posts_user")
+  reactions  reactions[]
+
+  @@index([author_id], map: "idx_posts_author")
+  @@schema("arg")
+}
+
+model reactions {
+  id      String  @id @default(dbgenerated("public.uuid_generate_v4()")) @db.Uuid
+  user_id String? @db.Uuid
+  post_id String? @db.Uuid
+  type    String?
+  posts   posts?  @relation(fields: [post_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_reactions_post")
+  users   users?  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_reactions_user")
+
+  @@unique([user_id, post_id, type], map: "unique_reaction")
+  @@schema("arg")
+}
+
+model user_progress {
+  user_id     String @id @db.Uuid
+  trust_level Int?   @default(0)
+  flags       Json?
+  users       users  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_progress_user")
+
+  @@schema("arg")
+}
+
+model profiles {
+  user_id String  @id @db.Uuid
+  name    String?
+  bio     String?
+  avatar  String?
+  users   users   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_profiles_user")
+
+  @@schema("core")
+}
+
+model roles {
+  id         String       @id @default(dbgenerated("public.uuid_generate_v4()")) @db.Uuid
+  name       String       @unique
+  user_roles user_roles[]
+
+  @@schema("core")
+}
+
+model sessions {
+  id            String   @id @default(dbgenerated("public.uuid_generate_v4()")) @db.Uuid
+  user_id       String   @db.Uuid
+  refresh_token String
+  expires_at    DateTime @db.Timestamp(6)
+  users         users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_sessions_user")
+
+  @@schema("core")
+}
+
+model user_roles {
+  user_id String @db.Uuid
+  role_id String @db.Uuid
+  roles   roles  @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_user_roles_role")
+  users   users  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_user_roles_user")
+
+  @@id([user_id, role_id])
+  @@schema("core")
+}
+
+model users {
+  id            String         @id @default(dbgenerated("public.uuid_generate_v4()")) @db.Uuid
+  email         String         @unique
+  password_hash String
+  created_at    DateTime?      @default(now()) @db.Timestamp(6)
+  comments      comments[]
+  events        events[]
+  files         files[]
+  posts         posts[]
+  reactions     reactions[]
+  user_progress user_progress?
+  profiles      profiles?
+  sessions      sessions[]
+  user_roles    user_roles[]
+
+  @@schema("core")
+}
